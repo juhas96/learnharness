@@ -9,6 +9,7 @@ import { isGraphNode, isGraphChain, isCheckpoint, isCoverageEntry } from "./grap
 
 export const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_DATA_BYTES = MAX_BACKUP_BYTES / 2;
+const LOCAL_MODEL_CATALOG = "model-catalog.json";
 type Files = Map<string, Buffer>;
 interface BackupFile { path: string; content: string; sha256: string }
 interface Backup { format: "learnharness-backup"; version: 1; createdAt: string; files: BackupFile[] }
@@ -81,7 +82,7 @@ function readFiles(root: string): Files {
 			if (entry.isDirectory()) visit(full, `${name}/`);
 			else if (entry.isFile()) {
 				// shortcut: caches/debug output are not portable learning records; add future record families to allowed().
-				if (name === ".DS_Store" || name.startsWith("debug/") || name.startsWith("models/")) continue;
+				if (name === ".DS_Store" || name === LOCAL_MODEL_CATALOG || name.startsWith("debug/") || name.startsWith("models/")) continue;
 				if (!allowed(name)) throw new Error(`Unrecognized data file: ${name}. Export stopped to avoid omitting data.`);
 				size += fs.statSync(full).size;
 				if (size > MAX_DATA_BYTES || files.size >= 100_000) throw new Error("Learning data is too large for a browser backup (50 MiB or 100,000 files).");
@@ -171,6 +172,9 @@ export function importData(root: string, data: Buffer, replace: boolean): { back
 	const previous = `${staging}-previous`;
 	let moved = false;
 	try {
+		// Keep the destination's validated catalog, which may back models pinned in its settings.
+		const catalog = path.join(root, LOCAL_MODEL_CATALOG);
+		if (fs.existsSync(catalog)) fs.copyFileSync(catalog, path.join(staging, LOCAL_MODEL_CATALOG));
 		for (const [name, bytes] of result) {
 			const file = path.join(staging, name);
 			fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });

@@ -36,7 +36,11 @@ test("portable export/replace round trip, private automatic backup, credentials 
 	write(source, "graph/format.json", { version: 1 });
 	write(source, "settings.json", { version: 1, general: {} });
 	write(source, "prompts/teacher/test.md", "Custom prompt ü\n");
+	write(source, "model-catalog.json", { version: 1, providers: { source: [] } });
 	write(target, "chats/old.json", chat("old"));
+	const targetCatalog = path.join(target, "model-catalog.json");
+	write(target, "model-catalog.json", { version: 1, providers: { target: [] } });
+	const catalogBefore = fs.readFileSync(targetCatalog, "utf8");
 	write(path.dirname(target), "auth/auth.json", { key: "test-only" });
 	write(path.dirname(source), "chatgpt-credentials.json", { token: "test-only" });
 	const before = files(target);
@@ -44,6 +48,8 @@ test("portable export/replace round trip, private automatic backup, credentials 
 	assert.ok(!backup.toString().includes("test-only"));
 	const result = importData(target, backup, true);
 	assert.deepEqual(files(target), files(source));
+	assert.ok(!files(source).has("model-catalog.json"));
+	assert.equal(fs.readFileSync(targetCatalog, "utf8"), catalogBefore);
 	assert.equal(fs.statSync(result.backupPath).mode & 0o777, 0o600);
 	assert.equal(fs.statSync(path.dirname(result.backupPath)).mode & 0o777, 0o700);
 	const recovered = root();
